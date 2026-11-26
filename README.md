@@ -45,7 +45,7 @@ A primeira importação baixa o leitor de metadados [NSTool](https://github.com/
 | Console | Emulador | Arquivos adicionais |
 | --- | --- | --- |
 | Nintendo Switch | [Ruzu v0.1.1-rc10](https://github.com/vricosti/ruzu-emu/releases/tag/v0.1.1-rc10) | Jogos criptografados podem exigir `prod.keys` e `title.keys`. O firmware, quando necessário, é importado no Ruzu. |
-| Nintendo 3DS | [Azahar 2127.0.1](https://github.com/azahar-emu/azahar/releases/tag/2127.0.1) | Use jogos descriptografados. Arquivos de sistema opcionais e pacotes CIA são configurados no Azahar. |
+| Nintendo 3DS | [Azahar 2127.0.1](https://github.com/azahar-emu/azahar/releases/tag/2127.0.1) | Use jogos descriptografados. Clique em **Instalar CIA** para importar pacotes CIA, BCIA ou ZCIA. Os jogos instalados no Azahar aparecem na biblioteca do Hub e podem ser abertos pelo botão **Jogar**. |
 | PlayStation 2 | [PCSX2 v2.8.2](https://github.com/PCSX2/pcsx2/releases/tag/v2.8.2) | Coloque o BIOS do seu PS2 em `bios\` ou selecione a pasta pelo PCSX2. |
 | PSP | [PPSSPP v1.20.4](https://github.com/hrydgard/ppsspp/releases/tag/v1.20.4) | Basta adicionar seus jogos. |
 

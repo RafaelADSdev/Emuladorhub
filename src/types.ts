@@ -55,6 +55,7 @@ export interface Game {
   path: string
   extension: string
   available: boolean
+  installed?: boolean
 }
 
 export interface Library {

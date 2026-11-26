@@ -397,7 +397,7 @@ fn ini_key(line: &str, key: &str) -> bool {
         .is_some_and(|(name, _)| name.trim() == key)
 }
 
-fn ini_value(contents: &str, section: &str, key: &str) -> Option<String> {
+pub(crate) fn ini_value(contents: &str, section: &str, key: &str) -> Option<String> {
     let header = format!("[{section}]");
     contents
         .trim_start_matches('\u{feff}')

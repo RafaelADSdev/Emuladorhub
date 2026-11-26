@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod archive;
+mod azahar_library;
 mod catalog;
 mod download;
 mod hub;

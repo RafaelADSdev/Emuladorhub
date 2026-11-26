@@ -566,6 +566,7 @@ summary::-webkit-details-marker { display: none; }
 .action-error p { margin: 0; overflow-wrap: anywhere; }
 .action-error svg, .inline-notice svg { margin-top: 1px; flex: none; }
 .inline-notice { margin: 0 0 8px; }
+.cia-install-status { border-color: var(--hairline); background: var(--workspace); color: var(--soft); }
 .startup { min-height: 100%; display: grid; align-content: center; justify-items: center; padding: 24px; text-align: center; gap: 10px; }
 .startup h1 { margin: 0; font-size: 16px; font-weight: 760; }
 .startup p { color: var(--muted); font-size: 13px; }

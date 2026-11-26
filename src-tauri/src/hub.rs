@@ -1,4 +1,5 @@
 use crate::{
+    azahar_library::{self, InstalledGame},
     catalog::{self, Emulator, EmulatorId, Requirement, UserFile, UserFileKind},
     download::{self, Phase, Progress},
     install::{self, Installation, Status},
@@ -173,8 +174,15 @@ impl Hub {
             .library
             .lock()
             .map_err(|_| anyhow::anyhow!("A biblioteca está indisponível."))?
-            .game_to_launch(emulator, game_id)?;
+            .game_to_launch(emulator, game_id, &[])?;
         Ok(path)
+    }
+
+    fn installed_games(&self, id: EmulatorId) -> (Vec<InstalledGame>, usize) {
+        if id == EmulatorId::Azahar {
+            return azahar_library::installed_games(&self.base(id).join("current"));
+        }
+        (Vec::new(), 0)
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -244,16 +252,17 @@ impl Hub {
                 .map(|path| (path, SourceKind::Folder)),
             _ => None,
         };
+        let (installed, installed_skipped) = self.installed_games(id);
         let mut library = self
             .library
             .lock()
             .map_err(|_| anyhow::anyhow!("A biblioteca está indisponível."))?;
         let mut updated = library.clone();
         let skipped = match action {
-            LibraryAction::View => return Ok(library.view(id, 0)),
+            LibraryAction::View => return Ok(library.view(id, installed_skipped, &installed)),
             LibraryAction::AddFile | LibraryAction::AddFolder => match picked {
                 Some((path, kind)) => updated.add_source(emulator, path.into_path()?, kind)?,
-                None => return Ok(library.view(id, 0)),
+                None => return Ok(library.view(id, installed_skipped, &installed)),
             },
             LibraryAction::RemoveSource { source_id } => {
                 updated.remove_source(emulator, &source_id)
@@ -270,7 +279,7 @@ impl Hub {
         };
         updated.save(&self.root.join("library.json"))?;
         *library = updated;
-        Ok(library.view(id, skipped))
+        Ok(library.view(id, skipped + installed_skipped, &installed))
     }
 }
 
@@ -342,6 +351,67 @@ async fn install_emulator(
 ) -> IpcResult<()> {
     let hub = state.inner().clone();
     install_impl(&hub, id, progress).await.map_err(ipc_error)
+}
+
+#[tauri::command]
+async fn install_azahar_cia(window: WebviewWindow, state: State<'_, Arc<Hub>>) -> IpcResult<bool> {
+    let hub = state.inner().clone();
+    let run = move || -> Result<bool> {
+        let id = EmulatorId::Azahar;
+        let _job = hub.job(id)?;
+        let emulator = hub.emulator(id)?;
+        let base = hub.base(id);
+        install::recover(&base, emulator)?;
+        let active = base.join("current");
+        let executable = active.join(&emulator.executable);
+        ensure!(
+            install::plain_file(&executable),
+            "Instale ou repare o Azahar antes de instalar um CIA."
+        );
+        install::directory_metadata(&active)?;
+        ensure!(
+            !native::is_running(&executable)?,
+            "Feche o Azahar antes de instalar um CIA."
+        );
+        ensure!(
+            !native::missing_visual_cpp(&active, &emulator.visual_cpp_dlls),
+            "O Azahar precisa do Microsoft Visual C++ Redistributable x64."
+        );
+        let Some(package) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Instalar pacote no Azahar")
+            .add_filter(
+                "Pacotes de instalação de Nintendo 3DS",
+                &["cia", "bcia", "zcia"],
+            )
+            .blocking_pick_file()
+        else {
+            return Ok(false);
+        };
+        let package = package.into_path()?;
+        let extension = package
+            .extension()
+            .and_then(OsStr::to_str)
+            .map(str::to_ascii_lowercase);
+        ensure!(
+            package.is_absolute()
+                && install::plain_file(&package)
+                && matches!(extension.as_deref(), Some("cia" | "bcia" | "zcia")),
+            "Selecione um arquivo CIA, BCIA ou ZCIA disponível."
+        );
+        ensure!(
+            !native::is_running(&executable)?,
+            "Feche o Azahar antes de instalar um CIA."
+        );
+        install::configure(emulator, &active)?;
+        native::install_azahar_cia(&executable, &package)?;
+        Ok(true)
+    };
+    spawn_blocking(move || run().map_err(ipc_error))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -536,11 +606,16 @@ fn launch_impl(hub: &Hub, id: EmulatorId, game_id: Option<&str>) -> Result<()> {
                 );
             }
         }
+        let installed = if id == EmulatorId::Azahar && game_id.starts_with("azahar-") {
+            hub.installed_games(id).0
+        } else {
+            Vec::new()
+        };
         let library = hub
             .library
             .lock()
             .map_err(|_| anyhow::anyhow!("A biblioteca está indisponível."))?;
-        let (path, fullscreen) = library.game_to_launch(emulator, game_id)?;
+        let (path, fullscreen) = library.game_to_launch(emulator, game_id, &installed)?;
         emulator.game_arguments(&path, fullscreen)
     } else {
         Vec::new()
@@ -641,6 +716,7 @@ pub fn run() -> Result<()> {
             get_hub_state,
             manage_library,
             install_emulator,
+            install_azahar_cia,
             list_switch_addons,
             import_switch_addon,
             launch_emulator,

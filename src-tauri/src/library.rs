@@ -1,5 +1,6 @@
 use crate::{
     archive::is_reparse_point,
+    azahar_library::InstalledGame,
     catalog::{Emulator, EmulatorId},
 };
 use anyhow::{ensure, Context, Result};
@@ -68,6 +69,7 @@ struct GameView {
     path: PathBuf,
     extension: String,
     available: bool,
+    installed: bool,
 }
 
 impl Library {
@@ -92,9 +94,45 @@ impl Library {
         Ok(())
     }
 
-    pub fn view(&self, id: EmulatorId, skipped: usize) -> LibraryView {
+    pub fn view(&self, id: EmulatorId, skipped: usize, installed: &[InstalledGame]) -> LibraryView {
         let empty = Collection::default();
         let collection = self.0.get(&id).unwrap_or(&empty);
+        let installed_paths: HashSet<_> =
+            installed.iter().map(|game| path_id(&game.path)).collect();
+        let mut games: Vec<_> = collection
+            .games
+            .iter()
+            .filter(|game| !installed_paths.contains(&game.id))
+            .map(|game| GameView {
+                id: game.id.clone(),
+                name: game
+                    .path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                path: game.path.clone(),
+                extension: game
+                    .path
+                    .extension()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_ascii_uppercase(),
+                available: is_plain_file(&game.path),
+                installed: false,
+            })
+            .collect();
+        if !installed.is_empty() {
+            games.extend(installed.iter().map(|game| GameView {
+                id: game.id.clone(),
+                name: game.name.clone(),
+                path: game.path.clone(),
+                extension: "APP".into(),
+                available: is_plain_file(&game.path),
+                installed: true,
+            }));
+            games.sort_by_cached_key(|game| (game.name.to_lowercase(), game.id.clone()));
+        }
         LibraryView {
             sources: collection
                 .sources
@@ -106,27 +144,7 @@ impl Library {
                     available: source_available(source),
                 })
                 .collect(),
-            games: collection
-                .games
-                .iter()
-                .map(|game| GameView {
-                    id: game.id.clone(),
-                    name: game
-                        .path
-                        .file_stem()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned(),
-                    path: game.path.clone(),
-                    extension: game
-                        .path
-                        .extension()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_ascii_uppercase(),
-                    available: is_plain_file(&game.path),
-                })
-                .collect(),
+            games,
             fullscreen: collection.fullscreen,
             skipped,
         }
@@ -194,25 +212,37 @@ impl Library {
         self.0.entry(id).or_default().fullscreen = enabled;
     }
 
-    pub fn game_to_launch(&self, emulator: &Emulator, id: &str) -> Result<(PathBuf, bool)> {
-        let collection = self
-            .0
-            .get(&emulator.id)
-            .context("Este jogo não está na biblioteca")?;
-        let game = collection
-            .games
+    pub fn game_to_launch(
+        &self,
+        emulator: &Emulator,
+        id: &str,
+        installed: &[InstalledGame],
+    ) -> Result<(PathBuf, bool)> {
+        let collection = self.0.get(&emulator.id);
+        let path = installed
             .iter()
             .find(|game| game.id == id)
+            .map(|game| &game.path)
+            .or_else(|| {
+                collection?
+                    .games
+                    .iter()
+                    .find(|game| game.id == id)
+                    .map(|game| &game.path)
+            })
             .context("Este jogo não está na biblioteca")?;
         ensure!(
-            game.path.is_absolute() && emulator.supports_game(&game.path),
+            path.is_absolute() && emulator.supports_game(path),
             "Formato ou caminho de jogo incompatível"
         );
         ensure!(
-            is_plain_file(&game.path),
+            is_plain_file(path),
             "O arquivo do jogo não está disponível. Verifique o caminho ou atualize a biblioteca."
         );
-        Ok((game.path.clone(), collection.fullscreen))
+        Ok((
+            path.clone(),
+            collection.is_some_and(|collection| collection.fullscreen),
+        ))
     }
 }
 
@@ -313,7 +343,7 @@ mod tests {
         library
             .add_source(psp, rom.clone(), SourceKind::File)
             .unwrap();
-        let view = library.view(psp.id, 0);
+        let view = library.view(psp.id, 0, &[]);
         assert_eq!(view.games.len(), 1);
         library.remove_game(psp, &view.games[0].id);
         library.rescan(psp);
@@ -322,7 +352,7 @@ mod tests {
         library.save(&save_path).unwrap();
         assert!(Library::load(&save_path)
             .unwrap()
-            .view(psp.id, 0)
+            .view(psp.id, 0, &[])
             .games
             .is_empty());
         assert!(rom.exists());

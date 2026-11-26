@@ -210,6 +210,24 @@ pub fn emulator_command(executable: &Path) -> Result<Command> {
     Ok(command)
 }
 
+pub fn install_azahar_cia(executable: &Path, package: &Path) -> Result<()> {
+    let output = emulator_command(executable)?
+        .arg("--install")
+        .arg(package)
+        .stdout(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .context("Não foi possível iniciar o instalador de CIA do Azahar.")?;
+    // O Azahar 2127.0.1 retorna o InstallStatus da instalação somado a 2.
+    match output.status.code() {
+        Some(0) => Ok(()),
+        Some(3 | 4) => anyhow::bail!("O Azahar não conseguiu abrir o arquivo selecionado."),
+        Some(6) => anyhow::bail!("O Azahar não reconheceu o arquivo como um pacote CIA válido."),
+        Some(7) => anyhow::bail!("Este pacote CIA está criptografado. Use um backup descriptografado do seu 3DS."),
+        _ => anyhow::bail!("O Azahar não concluiu a instalação do CIA ({}). Confira o espaço livre e a integridade do arquivo.", output.status),
+    }
+}
+
 pub fn wait_for_exit(child: &mut Child, timeout: Duration) -> io::Result<Option<ExitStatus>> {
     let start = Instant::now();
     loop {

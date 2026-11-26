@@ -2,6 +2,7 @@ import { Download, Play, RefreshCw, Wrench } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import switchArt from '../assets/switch.webp'
 import azaharArt from '../assets/3ds.webp'
+// Referência do console fotografada por Evan-Amos. https://commons.wikimedia.org/wiki/File:Sony-PlayStation-2-30001-Console-FL.jpg
 import pcsx2Art from '../assets/ps2.webp'
 import pspArt from '../assets/psp.webp'
 import { useHub } from '../store'

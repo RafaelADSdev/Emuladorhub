@@ -181,7 +181,7 @@ summary::-webkit-details-marker { display: none; }
   background: #231b1a;
 }
 .hero-azahar { background: #191d2a; }
-.hero-pcsx2 { background: #211b2b; }
+.hero-pcsx2 { background: #211b2a; }
 .hero-ppsspp { background: #172424; }
 .hero-art {
   position: absolute;
@@ -194,7 +194,10 @@ summary::-webkit-details-marker { display: none; }
   user-select: none;
 }
 .hero-azahar .hero-art { width: 67%; object-position: center 51%; }
-.hero-pcsx2 .hero-art { object-position: center 59%; }
+.hero-pcsx2 .hero-art {
+  max-width: clamp(650px, 102vh, 960px);
+  object-position: right 76%;
+}
 .hero-ppsspp .hero-art { object-position: center 56%; }
 .hero-wash {
   position: absolute;

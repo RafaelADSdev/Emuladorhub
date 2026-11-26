@@ -7,6 +7,8 @@ mod hub;
 mod install;
 mod library;
 mod native;
+mod switch_addons;
+mod switch_packages;
 
 fn main() {
     if !native::webview2_available() {

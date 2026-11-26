@@ -419,6 +419,46 @@ summary::-webkit-details-marker { display: none; }
 .game-info small { font-size: 10.5px; color: var(--muted); }
 .game-extension { margin-left: auto; color: var(--muted); font-size: 10px; flex: none; font-weight: 820; }
 .remove-game { margin-right: 4px; border-color: transparent; background: transparent; }
+.game-addons { margin-inline: 4px; }
+
+.addons-dialog {
+  width: min(470px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  box-shadow: 0 12px 36px #0008;
+}
+.addons-dialog::backdrop { background: #0c0b0bd0; }
+.addons-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.addons-header > div { min-width: 0; }
+.addons-header h2 { font-size: 19px; font-weight: 850; }
+.addons-header p { margin-top: 4px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.addons-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-block: 16px 10px; }
+.addons-options button[aria-pressed="true"] { background: #392a29; border-color: var(--console-accent); color: var(--console-accent); }
+.addons-drop {
+  width: 100%;
+  min-height: 115px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 16px;
+  border: 1px dashed #5b5355;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: center;
+}
+.addons-drop svg, .addons-drop small { color: var(--muted); }
+.addons-drop:hover, .addons-drop.is-dragging { border-color: var(--console-accent); background: #392a29; }
+.addons-drop:disabled { opacity: .7; }
+.addons-folder, .addons-message { margin-top: 10px; }
+.addons-result { display: flex; align-items: flex-start; gap: 8px; color: #a9d9b2; font-size: 12px; overflow-wrap: anywhere; }
+.addons-result svg { flex: none; }
 
 .settings-panel { padding-bottom: 9px; }
 .settings-list { display: grid; }

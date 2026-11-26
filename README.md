@@ -31,6 +31,15 @@
 
 O Hub baixa os emuladores. Os jogos, o BIOS, as chaves e o firmware vêm dos arquivos que você fornece. Veja **Configuração → Arquivos do console** para localizar as pastas correspondentes.
 
+### Complementos do Switch
+
+No Hub 0.2.0, com o Ruzu fechado, clique em **Complementos** na linha do jogo base (NSP ou XCI). Escolha **Atualização**, **DLC** ou **Mod** e arraste o arquivo ou use o seletor.
+
+- **Atualização e DLC.** Escolha um pacote NSP ou XCI separado. O Hub checa os metadados do jogo e guarda o pacote na pasta de conteúdo externo do Ruzu. Se o arquivo veio dividido ou compactado, extraia todas as partes primeiro.
+- **Mod.** Escolha um ZIP, um 7z ou uma pasta contendo um único mod com `romfs`, `exefs` ou `cheats`. O Hub copia o mod para a pasta do jogo no Ruzu.
+
+A primeira importação baixa o leitor de metadados [NSTool](https://github.com/jakcron/nstool/releases/tag/v1.9.2). O leitor usa o arquivo `prod.keys` local do Ruzu. Depois da importação, abra o jogo pelo Hub.
+
 ## Consoles e versões
 
 | Console | Emulador | Arquivos adicionais |

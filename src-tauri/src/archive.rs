@@ -98,7 +98,7 @@ fn extract_entry(
     Ok(())
 }
 
-fn safe_archive_path(name: &str, directory: bool) -> Result<PathBuf> {
+pub(crate) fn safe_archive_path(name: &str, directory: bool) -> Result<PathBuf> {
     let normalized = name.replace('\\', "/");
     let name = if directory {
         normalized.strip_suffix('/').unwrap_or(&normalized)

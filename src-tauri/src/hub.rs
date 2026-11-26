@@ -4,6 +4,7 @@ use crate::{
     install::{self, Installation, Status},
     library::{Library, LibraryView, SourceKind},
     native,
+    switch_addons::{self, AddonKind, ImportedAddon},
 };
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -331,6 +332,84 @@ async fn install_emulator(
     install_impl(&hub, id, progress).await.map_err(ipc_error)
 }
 
+#[tauri::command]
+async fn import_switch_addon(
+    window: WebviewWindow,
+    state: State<'_, Arc<Hub>>,
+    game_id: String,
+    kind: AddonKind,
+    dropped_path: Option<PathBuf>,
+    folder: bool,
+) -> IpcResult<Option<ImportedAddon>> {
+    let hub = state.inner().clone();
+    async {
+        let id = EmulatorId::Ruzu;
+        let _job = hub.job(id)?;
+        let emulator = hub.emulator(id)?;
+        let base = hub.base(id);
+        install::recover(&base, emulator)?;
+        let active = base.join("current");
+        let executable = active.join(&emulator.executable);
+        ensure!(
+            install::plain_file(&executable),
+            "Instale o Ruzu antes de adicionar complementos."
+        );
+        ensure!(
+            !native::is_running(&executable)?,
+            "Feche o Ruzu antes de adicionar complementos."
+        );
+        let (game, _) = hub
+            .library
+            .lock()
+            .map_err(|_| anyhow::anyhow!("A biblioteca está indisponível."))?
+            .game_to_launch(emulator, &game_id)?;
+        let selected = match dropped_path {
+            Some(path) => Some(path),
+            None => {
+                spawn_blocking(move || -> Result<Option<PathBuf>> {
+                    let picker = window.dialog().file().set_parent(&window);
+                    let picked = match (kind, folder) {
+                        (AddonKind::Mod, true) => picker
+                            .set_title("Selecionar pasta do mod")
+                            .blocking_pick_folder(),
+                        (AddonKind::Mod, false) => picker
+                            .set_title("Selecionar arquivo do mod")
+                            .add_filter("Mods compactados", &["zip", "7z"])
+                            .blocking_pick_file(),
+                        _ => picker
+                            .set_title("Selecionar complemento Switch")
+                            .add_filter("Pacotes Switch", &["nsp", "xci"])
+                            .blocking_pick_file(),
+                    };
+                    picked
+                        .map(|path| path.into_path().map_err(Into::into))
+                        .transpose()
+                })
+                .await??
+            }
+        };
+        let Some(input) = selected else {
+            return Ok(None);
+        };
+        ensure!(input.is_absolute(), "Selecione um arquivo ou pasta local.");
+        switch_addons::validate_selection(&game, &input, kind)?;
+        let tool = switch_addons::metadata_tool(&hub.client, &hub.root).await?;
+        let staging = tempfile::Builder::new()
+            .prefix(".hub-job-")
+            .tempdir_in(hub.root.join(".staging"))?;
+        spawn_blocking(move || {
+            ensure!(
+                !native::is_running(&executable)?,
+                "Feche o Ruzu antes de adicionar complementos."
+            );
+            switch_addons::import(&active, &game, &input, kind, &tool, staging.path()).map(Some)
+        })
+        .await?
+    }
+    .await
+    .map_err(ipc_error)
+}
+
 async fn install_impl(hub: &Hub, id: EmulatorId, progress: Channel<Progress>) -> Result<()> {
     let _job = hub.job(id)?;
     let emulator = hub.emulator(id)?.clone();
@@ -520,6 +599,7 @@ pub fn run() -> Result<()> {
             get_hub_state,
             manage_library,
             install_emulator,
+            import_switch_addon,
             launch_emulator,
             open_location
         ])

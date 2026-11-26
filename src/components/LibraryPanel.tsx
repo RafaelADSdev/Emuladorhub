@@ -1,9 +1,10 @@
-import { AlertCircle, ChevronDown, FilePlus2, Folder, FolderPlus, Gamepad2, RefreshCw, Search, X } from 'lucide-react'
+import { AlertCircle, ChevronDown, FilePlus2, Folder, FolderPlus, Gamepad2, PackagePlus, RefreshCw, Search, X } from 'lucide-react'
 import { useState } from 'react'
 import { useHub } from '../store'
 import type { Emulator, Game } from '../types'
+import { SwitchAddons } from './SwitchAddons'
 
-function GameRow({ game, current, emulator }: { game: Game; current: boolean; emulator: Emulator }) {
+function GameRow({ game, current, emulator, onAddons }: { game: Game; current: boolean; emulator: Emulator; onAddons: () => void }) {
   const select = useHub((state) => state.selectGame)
   const action = useHub((state) => state.libraryAction)
   const busy = useHub((state) => state.reads[emulator.id])
@@ -24,6 +25,11 @@ function GameRow({ game, current, emulator }: { game: Game; current: boolean; em
         </span>
         <span className="game-extension">{game.extension}</span>
       </button>
+      {emulator.id === 'ruzu' && game.available && ['NSP', 'XCI'].includes(game.extension.toUpperCase()) && (
+        <button type="button" className="quiet-button game-addons" title="Adicionar update, DLC ou mod" aria-label={'Complementos de ' + game.name} onClick={onAddons}>
+          <PackagePlus size={15} /><span>Complementos</span>
+        </button>
+      )}
       <button type="button" className="icon-button remove-game" title="Remover da biblioteca" aria-label={'Remover ' + game.name} disabled={busy}
         onClick={() => void action(emulator.id, { kind: 'removeGame', gameId: game.id })}>
         <X size={16} />
@@ -34,6 +40,7 @@ function GameRow({ game, current, emulator }: { game: Game; current: boolean; em
 
 export function LibraryPanel({ emulator }: { emulator: Emulator }) {
   const [query, setQuery] = useState('')
+  const [addonGame, setAddonGame] = useState<Game>()
   const { id, romExtensions } = emulator
   const library = useHub((state) => state.libraries[id])
   const reading = useHub((state) => Boolean(state.reads[id]))
@@ -98,7 +105,7 @@ export function LibraryPanel({ emulator }: { emulator: Emulator }) {
 
       {shown.length > 0 ? (
         <ul className="game-list">
-          {shown.map((game) => <GameRow key={game.id} game={game} current={gameId === game.id} emulator={emulator} />)}
+          {shown.map((game) => <GameRow key={game.id} game={game} current={gameId === game.id} emulator={emulator} onAddons={() => setAddonGame(game)} />)}
         </ul>
       ) : (
         <div className="library-empty" role="status">
@@ -114,6 +121,7 @@ export function LibraryPanel({ emulator }: { emulator: Emulator }) {
           )}
         </div>
       )}
+      {addonGame && <SwitchAddons game={addonGame} onClose={() => setAddonGame(undefined)} />}
     </section>
   )
 }

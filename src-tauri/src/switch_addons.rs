@@ -22,7 +22,7 @@ const TOOL_URL: &str =
     "https://github.com/jakcron/nstool/releases/download/v1.9.2/nstool-v1.9.2-win_x64.zip";
 const TOOL_SHA256: &str = "34659dc47249a3c00f7fc88a11f4e5ba14dfbec0a6a96b4f3f71368a7e1c9374";
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AddonKind {
     Update,
@@ -35,6 +35,14 @@ pub enum AddonKind {
 pub struct ImportedAddon {
     name: String,
     already_present: bool,
+}
+
+#[derive(Serialize)]
+pub struct InstalledAddon {
+    id: String,
+    kind: AddonKind,
+    name: String,
+    detail: Option<String>,
 }
 
 pub async fn metadata_tool(client: &reqwest::Client, root: &Path) -> Result<PathBuf> {
@@ -76,23 +84,24 @@ pub async fn metadata_tool(client: &reqwest::Client, root: &Path) -> Result<Path
     Ok(version.join("nstool.exe"))
 }
 
-pub fn validate_selection(game: &Path, input: &Path, kind: AddonKind) -> Result<()> {
-    let ext = |path: &Path| {
-        path.extension()
-            .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
-    };
+fn validate_game(game: &Path) -> Result<()> {
     ensure!(
-        matches!(ext(game).as_deref(), Some("nsp" | "xci")),
+        matches!(extension(game).as_str(), "nsp" | "xci"),
         "Para aplicar complementos, selecione um jogo base em NSP ou XCI."
     );
+    Ok(())
+}
+
+pub fn validate_selection(game: &Path, input: &Path, kind: AddonKind) -> Result<()> {
+    validate_game(game)?;
     match kind {
         AddonKind::Update | AddonKind::Dlc => ensure!(
-            plain_file(input) && matches!(ext(input).as_deref(), Some("nsp" | "xci")),
+            plain_file(input) && matches!(extension(input).as_str(), "nsp" | "xci"),
             "Selecione um update ou DLC em NSP ou XCI. Extraia pacotes compactados primeiro."
         ),
         AddonKind::Mod => ensure!(
             directory_metadata(input).is_ok()
-                || (plain_file(input) && matches!(ext(input).as_deref(), Some("zip" | "7z"))),
+                || (plain_file(input) && matches!(extension(input).as_str(), "zip" | "7z")),
             "Selecione uma pasta de mod, um ZIP ou um 7z."
         ),
     }
@@ -108,23 +117,7 @@ pub fn import(
     scratch: &Path,
 ) -> Result<ImportedAddon> {
     validate_selection(game, input, kind)?;
-    let keys = active.join("user/keys/prod.keys");
-    ensure!(
-        plain_file(&keys),
-        "Configure prod.keys em Arquivos do console antes de importar complementos."
-    );
-    let mut base = switch_packages::read_content(game, &extension(game), tool, &keys, scratch)?
-        .into_iter()
-        .filter(|content| content.kind == ContentKind::Base)
-        .map(|content| content.title)
-        .collect::<Vec<_>>();
-    base.sort_unstable();
-    base.dedup();
-    ensure!(
-        base.len() == 1,
-        "Cadastre um arquivo com um único jogo base para instalar complementos."
-    );
-    let title = base[0];
+    let (title, keys) = game_title(active, game, tool, scratch)?;
     let name = input
         .file_name()
         .context("Nome do complemento indisponível.")?
@@ -140,6 +133,167 @@ pub fn import(
         name,
         already_present,
     })
+}
+
+fn game_title(active: &Path, game: &Path, tool: &Path, scratch: &Path) -> Result<(u64, PathBuf)> {
+    validate_game(game)?;
+    let keys = active.join("user/keys/prod.keys");
+    ensure!(
+        plain_file(&keys),
+        "Configure prod.keys em Arquivos do console para identificar os complementos."
+    );
+    let mut titles = switch_packages::read_content(game, &extension(game), tool, &keys, scratch)?
+        .into_iter()
+        .filter(|content| content.kind == ContentKind::Base)
+        .map(|content| content.title)
+        .collect::<Vec<_>>();
+    titles.sort_unstable();
+    titles.dedup();
+    let [title] = titles.as_slice() else {
+        anyhow::bail!(
+            "Cadastre um arquivo com um único jogo base para identificar os complementos."
+        );
+    };
+    Ok((*title, keys))
+}
+
+fn read_directory(path: &Path) -> Result<Option<fs::ReadDir>> {
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    directory_metadata(path)?;
+    Ok(Some(fs::read_dir(path)?))
+}
+
+pub fn has_installed_addons(active: &Path) -> Result<bool> {
+    directory_metadata(active)?;
+    let user = active.join("user");
+    if !user.try_exists()? {
+        return Ok(false);
+    }
+    directory_metadata(&user)?;
+    for relative in [EXTERNAL_DIRECTORY, "user/load"] {
+        if let Some(entries) = read_directory(&active.join(relative))? {
+            for entry in entries {
+                let entry = entry?;
+                if entry.file_type()?.is_dir()
+                    && entry.file_name().to_str().and_then(parse_title).is_some()
+                {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+pub fn list_installed(
+    active: &Path,
+    game: &Path,
+    tool: &Path,
+    scratch: &Path,
+) -> Result<Vec<InstalledAddon>> {
+    let (title, _) = game_title(active, game, tool, scratch)?;
+    installed_for_title(active, title)
+}
+
+fn parse_title(value: &str) -> Option<u64> {
+    if value.len() != 16 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    u64::from_str_radix(value, 16).ok()
+}
+
+fn installed_for_title(active: &Path, title: u64) -> Result<Vec<InstalledAddon>> {
+    let title_dir = format!("{title:016X}");
+    let mut packages = Vec::new();
+    let packages_root = active.join(EXTERNAL_DIRECTORY);
+    if packages_root.try_exists()? {
+        directory_metadata(&packages_root)?;
+        if let Some(entries) = read_directory(&packages_root.join(&title_dir))? {
+            for entry in entries {
+                if let Some(package) = installed_package(&entry?.path(), title) {
+                    packages.push(package);
+                }
+            }
+        }
+    }
+    packages.sort_by(|(left_version, left), (right_version, right)| {
+        right_version
+            .cmp(left_version)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    let mut addons: Vec<_> = packages.into_iter().map(|(_, addon)| addon).collect();
+
+    let mods_root = active.join("user/load");
+    if mods_root.try_exists()? {
+        directory_metadata(&mods_root)?;
+        if let Some(entries) = read_directory(&mods_root.join(&title_dir))? {
+            let mut mods = Vec::new();
+            for entry in entries {
+                let entry = entry?;
+                let path = entry.path();
+                if directory_metadata(&path).is_ok()
+                    && ["romfs", "exefs", "cheats"]
+                        .iter()
+                        .any(|component| directory_metadata(&path.join(component)).is_ok())
+                {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    mods.push(InstalledAddon {
+                        id: name.clone(),
+                        kind: AddonKind::Mod,
+                        name,
+                        detail: None,
+                    });
+                }
+            }
+            mods.sort_by_cached_key(|addon| addon.name.to_lowercase());
+            addons.extend(mods);
+        }
+    }
+    Ok(addons)
+}
+
+fn installed_package(path: &Path, base: u64) -> Option<(u32, InstalledAddon)> {
+    if !matches!(extension(path).as_str(), "nsp" | "xci") || !plain_file(path) {
+        return None;
+    }
+    let (title, version) = path.file_stem()?.to_str()?.split_once('-')?;
+    let title = parse_title(title)?;
+    let version = version.parse::<u32>().ok()?;
+    // Hub packages are published as <title ID>-<version>.<format>.
+    let (kind, fallback, detail) = if title == (base | 0x800) && title != base {
+        (
+            AddonKind::Update,
+            "Atualização do jogo",
+            format!("Versão do pacote {version}"),
+        )
+    } else if title & !0x7ff == (base & !0x1fff) + 0x1000 {
+        (
+            AddonKind::Dlc,
+            "Conteúdo adicional",
+            format!("ID {title:016X}"),
+        )
+    } else {
+        return None;
+    };
+    let label_path = path.with_extension("hub-name");
+    let name = plain_file(&label_path)
+        .then(|| fs::metadata(&label_path).ok())
+        .flatten()
+        .filter(|metadata| metadata.len() <= 1024)
+        .and_then(|_| fs::read_to_string(label_path).ok())
+        .filter(|label| !label.trim().is_empty() && !label.chars().any(char::is_control))
+        .unwrap_or_else(|| fallback.to_owned());
+    Some((
+        version,
+        InstalledAddon {
+            id: path.file_name()?.to_str()?.to_owned(),
+            kind,
+            name,
+            detail: Some(detail),
+        },
+    ))
 }
 
 fn directories(root: &Path, relative: &str) -> Result<PathBuf> {
@@ -195,12 +349,23 @@ fn install_package(
         "Já existe um pacote dessa versão em outro formato."
     );
     register_external_directory(active)?;
-    if destination.try_exists()? {
+    let already_present = destination.try_exists()?;
+    if already_present {
         ensure!(
             plain_file(&destination)
                 && download::file_hash(&destination)? == download::file_hash(temporary.path())?,
             "Já existe um pacote diferente para esta versão. O pacote existente foi preservado."
         );
+    }
+    let label_path = destination.with_extension("hub-name");
+    if let Some(name) = input.file_stem().and_then(|name| name.to_str()) {
+        if !already_present || !label_path.try_exists()? {
+            let mut label = tempfile::NamedTempFile::new_in(&target)?;
+            label.write_all(name.as_bytes())?;
+            label.persist(label_path)?;
+        }
+    }
+    if already_present {
         return Ok(true);
     }
     temporary.as_file().sync_all()?;
@@ -430,5 +595,41 @@ mod tests {
         let path = emulator.join(format!("user/load/{title:016X}/Meu Mod/romfs/map.bin"));
         assert_eq!(fs::read(path).unwrap(), b"example");
         assert!(install_mod(&emulator, &input, title, temp.path()).is_err());
+    }
+
+    #[test]
+    fn lists_existing_packages_and_mods_for_only_the_selected_game() {
+        let profile = tempfile::tempdir().unwrap();
+        let active = profile.path();
+        let title = 0x0100_1234_5678_0000;
+        assert!(!has_installed_addons(active).unwrap());
+
+        let packages = directories(active, &format!("{EXTERNAL_DIRECTORY}/{title:016X}")).unwrap();
+        for name in [
+            "0100123456780800-65536.nsp",
+            "0100123456780800-131072.xci",
+            "0100123456781001-0.nsp",
+            "0100123456781002-0.nsp",
+            "0100123456791001-0.nsp",
+            "0100123456781003-0.tmp",
+        ] {
+            fs::write(packages.join(name), []).unwrap();
+        }
+        fs::write(packages.join("0100123456781001-0.hub-name"), "Expansão").unwrap();
+        directories(active, &format!("user/load/{title:016X}/Melhorias/romfs")).unwrap();
+        directories(active, &format!("user/load/{title:016X}/Pasta solta")).unwrap();
+        directories(active, "user/load/0100123456790000/Outro jogo/cheats").unwrap();
+
+        assert!(has_installed_addons(active).unwrap());
+        let addons = installed_for_title(active, title).unwrap();
+        assert_eq!(addons.len(), 5);
+        assert!(matches!(addons[0].kind, AddonKind::Update));
+        assert_eq!(addons[0].detail.as_deref(), Some("Versão do pacote 131072"));
+        assert!(matches!(addons[1].kind, AddonKind::Update));
+        assert!(matches!(addons[2].kind, AddonKind::Dlc));
+        assert_eq!(addons[2].name, "Expansão");
+        assert_eq!(addons[3].detail.as_deref(), Some("ID 0100123456781002"));
+        assert!(matches!(addons[4].kind, AddonKind::Mod));
+        assert_eq!(addons[4].name, "Melhorias");
     }
 }

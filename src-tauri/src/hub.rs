@@ -4,7 +4,7 @@ use crate::{
     install::{self, Installation, Status},
     library::{Library, LibraryView, SourceKind},
     native,
-    switch_addons::{self, AddonKind, ImportedAddon},
+    switch_addons::{self, AddonKind, ImportedAddon, InstalledAddon},
 };
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -158,11 +158,23 @@ impl Hub {
     }
 
     fn job(&self, id: EmulatorId) -> Result<MutexGuard<'_, ()>> {
-        self.jobs
-            .get(&id)
-            .context("Emulador fora do catálogo")?
+        self.job_lock(id)?
             .try_lock()
             .context("Já há uma operação em andamento para este emulador.")
+    }
+
+    fn job_lock(&self, id: EmulatorId) -> Result<&JobLock<()>> {
+        self.jobs.get(&id).context("Emulador fora do catálogo")
+    }
+
+    fn switch_game(&self, game_id: &str) -> Result<PathBuf> {
+        let emulator = self.emulator(EmulatorId::Ruzu)?;
+        let (path, _) = self
+            .library
+            .lock()
+            .map_err(|_| anyhow::anyhow!("A biblioteca está indisponível."))?
+            .game_to_launch(emulator, game_id)?;
+        Ok(path)
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -333,6 +345,40 @@ async fn install_emulator(
 }
 
 #[tauri::command]
+async fn list_switch_addons(
+    state: State<'_, Arc<Hub>>,
+    game_id: String,
+) -> IpcResult<Vec<InstalledAddon>> {
+    let hub = state.inner().clone();
+    async {
+        let id = EmulatorId::Ruzu;
+        let _job = hub.job_lock(id)?.lock().await;
+        let game = hub.switch_game(&game_id)?;
+        let active = hub.base(id).join("current");
+        let profile = active.clone();
+        let has_addons = spawn_blocking(move || -> Result<bool> {
+            if !profile.try_exists()? {
+                return Ok(false);
+            }
+            switch_addons::has_installed_addons(&profile)
+        })
+        .await??;
+        if !has_addons {
+            return Ok(Vec::new());
+        }
+
+        let tool = switch_addons::metadata_tool(&hub.client, &hub.root).await?;
+        let staging = tempfile::Builder::new()
+            .prefix(".hub-job-")
+            .tempdir_in(hub.root.join(".staging"))?;
+        spawn_blocking(move || switch_addons::list_installed(&active, &game, &tool, staging.path()))
+            .await?
+    }
+    .await
+    .map_err(ipc_error)
+}
+
+#[tauri::command]
 async fn import_switch_addon(
     window: WebviewWindow,
     state: State<'_, Arc<Hub>>,
@@ -358,11 +404,7 @@ async fn import_switch_addon(
             !native::is_running(&executable)?,
             "Feche o Ruzu antes de adicionar complementos."
         );
-        let (game, _) = hub
-            .library
-            .lock()
-            .map_err(|_| anyhow::anyhow!("A biblioteca está indisponível."))?
-            .game_to_launch(emulator, &game_id)?;
+        let game = hub.switch_game(&game_id)?;
         let selected = match dropped_path {
             Some(path) => Some(path),
             None => {
@@ -599,6 +641,7 @@ pub fn run() -> Result<()> {
             get_hub_state,
             manage_library,
             install_emulator,
+            list_switch_addons,
             import_switch_addon,
             launch_emulator,
             open_location

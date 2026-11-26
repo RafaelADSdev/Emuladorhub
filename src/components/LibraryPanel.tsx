@@ -26,7 +26,7 @@ function GameRow({ game, current, emulator, onAddons }: { game: Game; current: b
         <span className="game-extension">{game.extension}</span>
       </button>
       {emulator.id === 'ruzu' && game.available && ['NSP', 'XCI'].includes(game.extension.toUpperCase()) && (
-        <button type="button" className="quiet-button game-addons" title="Adicionar update, DLC ou mod" aria-label={'Complementos de ' + game.name} onClick={onAddons}>
+        <button type="button" className="quiet-button game-addons" title="Ver e adicionar complementos" aria-label={'Complementos de ' + game.name} onClick={onAddons}>
           <PackagePlus size={15} /><span>Complementos</span>
         </button>
       )}
@@ -121,7 +121,7 @@ export function LibraryPanel({ emulator }: { emulator: Emulator }) {
           )}
         </div>
       )}
-      {addonGame && <SwitchAddons game={addonGame} onClose={() => setAddonGame(undefined)} />}
+      {addonGame && <SwitchAddons key={addonGame.id} game={addonGame} onClose={() => setAddonGame(undefined)} />}
     </section>
   )
 }

@@ -1,0 +1,149 @@
+[
+  {
+    "id": "ruzu",
+    "name": "Ruzu",
+    "console": "Nintendo Switch",
+    "color": "#ff7359",
+    "icon": "switch",
+    "repoUrl": "https://github.com/vricosti/ruzu-emu",
+    "releaseUrl": "https://github.com/vricosti/ruzu-emu/releases/tag/v0.1.1-rc10",
+    "owner": "vricosti",
+    "repo": "ruzu-emu",
+    "tag": "v0.1.1-rc10",
+    "assetPattern": { "windows": "(?i)^ruzu-windows-v[0-9]+(?:\\.[0-9]+)+(?:-rc[0-9]+)?-x64-msvc\\.zip$" },
+    "archiveType": "zip",
+    "singleWrapperDirectory": true,
+    "executable": "ruzu.exe",
+    "portable": [{ "kind": "directory", "path": "user" }],
+    "launchArgs": { "game": ["{fullscreen}", "-g", "{rom}"], "fullscreen": ["-f"], "windowed": [] },
+    "romExtensions": ["nsp", "xci", "nup", "nca", "nro", "nso", "kip"],
+    "requiredUserFiles": [
+      {
+        "id": "keys",
+        "label": "Chaves do Switch",
+        "relativePath": "user/keys/prod.keys",
+        "kind": "file",
+        "requirement": "conditional",
+        "guidance": "Para jogos criptografados, coloque seu prod.keys na pasta de chaves. Alguns títulos também usam title.keys."
+      },
+      {
+        "id": "firmware",
+        "label": "Firmware do Switch",
+        "kind": "emulator",
+        "requirement": "optional",
+        "guidance": "Se um jogo ou recurso precisar do firmware, instale os arquivos do seu console pela interface do Ruzu."
+      }
+    ],
+    "visualCppDlls": ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
+    "defaultConfig": {
+      "path": "user/config/qt-config.ini",
+      "sections": { "UI": { "fullscreen": "false", "fullscreen\\default": "false" } }
+    }
+  },
+  {
+    "id": "azahar",
+    "name": "Azahar",
+    "console": "Nintendo 3DS",
+    "color": "#a7b6ff",
+    "icon": "dual-screen",
+    "repoUrl": "https://github.com/azahar-emu/azahar",
+    "releaseUrl": "https://github.com/azahar-emu/azahar/releases/tag/2127.0.1",
+    "owner": "azahar-emu",
+    "repo": "azahar",
+    "tag": "2127.0.1",
+    "assetPattern": { "windows": "(?i)^azahar-windows-msvc-[0-9]+(?:\\.[0-9]+)+\\.zip$" },
+    "archiveType": "zip",
+    "singleWrapperDirectory": true,
+    "executable": "azahar.exe",
+    "portable": [{ "kind": "directory", "path": "user" }],
+    "launchArgs": { "game": ["{fullscreen}", "{rom}"], "fullscreen": ["-f"], "windowed": ["-w"] },
+    "romExtensions": ["3ds", "3dsx", "app", "axf", "bcci", "bcxi", "cci", "cxi", "elf", "z3dsx", "zcci", "zcxi"],
+    "requiredUserFiles": [
+      {
+        "id": "system",
+        "label": "Arquivos de sistema do 3DS",
+        "kind": "emulator",
+        "requirement": "optional",
+        "guidance": "Adicione jogos descriptografados. Os arquivos do console para recursos específicos são configurados no Azahar."
+      }
+    ],
+    "visualCppDlls": ["msvcp140.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
+    "defaultConfig": {
+      "path": "user/config/qt-config.ini",
+      "sections": { "UI": { "fullscreen": "false", "fullscreen\\default": "false" } }
+    }
+  },
+  {
+    "id": "pcsx2",
+    "name": "PCSX2",
+    "console": "PlayStation 2",
+    "color": "#c2abff",
+    "icon": "controller",
+    "repoUrl": "https://github.com/PCSX2/pcsx2",
+    "releaseUrl": "https://github.com/PCSX2/pcsx2/releases/tag/v2.8.2",
+    "owner": "PCSX2",
+    "repo": "pcsx2",
+    "tag": "v2.8.2",
+    "assetPattern": { "windows": "(?i)^pcsx2-v[0-9]+(?:\\.[0-9]+)+-windows-x64-qt\\.7z$" },
+    "archiveType": "7z",
+    "executable": "pcsx2-qt.exe",
+    "portable": [{ "kind": "file", "path": "portable.ini" }],
+    "launchArgs": {
+      "game": ["{fullscreen}", "-nogui", "--", "{rom}"],
+      "fullscreen": ["-fullscreen"],
+      "windowed": ["-nofullscreen"]
+    },
+    "romExtensions": ["iso", "bin", "img", "mdf", "gz", "cso", "zso", "chd", "elf"],
+    "requiredUserFiles": [
+      {
+        "id": "bios",
+        "label": "BIOS do PlayStation 2",
+        "relativePath": "bios",
+        "kind": "bios-directory",
+        "requirement": "required",
+        "guidance": "Coloque o BIOS extraído do seu PS2 na pasta bios para iniciar jogos."
+      }
+    ],
+    "visualCppDlls": ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"],
+    "defaultConfig": {
+      "path": "inis/PCSX2.ini",
+      "nativeDefaultsArgs": ["-testconfig"],
+      "sections": {
+        "UI": { "SettingsVersion": "1", "SetupWizardIncomplete": "false", "StartFullscreen": "false" },
+        "Folders": { "Bios": "bios" },
+        "AutoUpdater": { "CheckAtStartup": "false" }
+      }
+    }
+  },
+  {
+    "id": "ppsspp",
+    "name": "PPSSPP",
+    "console": "PlayStation Portable",
+    "color": "#70dfd5",
+    "icon": "portable",
+    "repoUrl": "https://github.com/hrydgard/ppsspp",
+    "releaseUrl": "https://github.com/hrydgard/ppsspp/releases/tag/v1.20.4",
+    "owner": "hrydgard",
+    "repo": "ppsspp",
+    "tag": "v1.20.4",
+    "assetPattern": { "windows": "(?i)^ppsspp-v[0-9]+(?:\\.[0-9]+)+-windows-x64\\.zip$" },
+    "archiveType": "zip",
+    "executable": "PPSSPPWindows64.exe",
+    "portable": [{ "kind": "directory", "path": "memstick" }],
+    "launchArgs": {
+      "game": ["{fullscreen}", "{rom}"],
+      "fullscreen": ["--fullscreen"],
+      "windowed": ["--windowed"]
+    },
+    "romExtensions": ["iso", "cso", "chd", "pbp", "elf", "prx"],
+    "requiredUserFiles": [],
+    "visualCppDlls": [],
+    "defaultConfig": {
+      "path": "memstick/PSP/SYSTEM/ppsspp.ini",
+      "sections": {
+        "Graphics": { "FullScreen": "False" },
+        "General": { "CheckForNewVersion": "False" }
+      }
+    }
+  }
+]
